@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { ArrowRightIcon } from "@/components/icons";
 import { submitApplication } from "./actions";
 import { experienceOptions, maxResumeBytes, positionTitle, resumeErrorMessage, resumeExtension } from "./application";
@@ -35,11 +36,11 @@ function Field({ label, required, children }: { label: string; required?: boolea
 }
 
 export default function CareersOpenings() {
+  const router = useRouter();
   const [position, setPosition] = useState("");
   const [resume, setResume] = useState<File>();
   const [resumeError, setResumeError] = useState("");
   const [submitError, setSubmitError] = useState("");
-  const [submitted, setSubmitted] = useState(false);
   const [pending, setPending] = useState(false);
   const positionInput = useRef<HTMLSelectElement>(null);
 
@@ -56,7 +57,6 @@ export default function CareersOpenings() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
-    setSubmitted(false);
     setSubmitError("");
     if (!resume) {
       setResumeError(resumeErrorMessage);
@@ -77,7 +77,7 @@ export default function CareersOpenings() {
       form.reset();
       setPosition("");
       setResume(undefined);
-      setSubmitted(true);
+      router.replace("/thank-you");
     } catch {
       setSubmitError("We couldn't send your application. Please try again later.");
     } finally {
@@ -194,7 +194,6 @@ export default function CareersOpenings() {
             </button>
           </fieldset>
           {submitError && <p role="alert" className="mt-3 text-sm text-red-700">{submitError}</p>}
-          {submitted && <p role="status" className="mt-3 text-sm text-green-800">Thank you. Your application has been submitted.</p>}
         </form>
       </section>
     </div>
