@@ -1,11 +1,13 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ArrowRightIcon } from "@/components/icons";
+import { submitApplication } from "./actions";
+import { experienceOptions, maxResumeBytes, positionTitle, resumeErrorMessage, resumeExtension } from "./application";
 
 const positions = [
   {
-    title: "QA Tester",
+    title: positionTitle,
     description: "Fresher to 1 year of experience. Knowledge of manual testing, web and mobile testing, API testing, and bug reporting.",
     icon: "M16 16l5 5M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z",
     featured: true,
@@ -36,16 +38,51 @@ export default function CareersOpenings() {
   const [position, setPosition] = useState("");
   const [resume, setResume] = useState<File>();
   const [resumeError, setResumeError] = useState("");
+  const [submitError, setSubmitError] = useState("");
+  const [submitted, setSubmitted] = useState(false);
+  const [pending, setPending] = useState(false);
   const positionInput = useRef<HTMLSelectElement>(null);
 
   function selectResume(file?: File) {
-    if (file && (!/\.(pdf|docx?)$/i.test(file.name) || !file.size || file.size > 5 * 1024 * 1024)) {
+    if (file && (!resumeExtension(file) || !file.size || file.size > maxResumeBytes)) {
       setResume(undefined);
-      setResumeError("Choose a PDF, DOC, or DOCX file up to 5 MB.");
+      setResumeError(resumeErrorMessage);
       return;
     }
     setResume(file);
     setResumeError("");
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) return;
+    setSubmitted(false);
+    setSubmitError("");
+    if (!resume) {
+      setResumeError(resumeErrorMessage);
+      return;
+    }
+
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    data.set("resume", resume);
+    setPending(true);
+
+    try {
+      const result = await submitApplication(data);
+      if (result.error) {
+        setSubmitError(result.error);
+        return;
+      }
+      form.reset();
+      setPosition("");
+      setResume(undefined);
+      setSubmitted(true);
+    } catch {
+      setSubmitError("We couldn't send your application. Please try again later.");
+    } finally {
+      setPending(false);
+    }
   }
 
   return (
@@ -59,6 +96,7 @@ export default function CareersOpenings() {
               <button
                 type="button"
                 aria-label={`Apply for ${job.title}`}
+                disabled={pending}
                 onClick={() => {
                   setPosition(job.title);
                   positionInput.current?.focus();
@@ -97,63 +135,66 @@ export default function CareersOpenings() {
       <section id="apply" aria-labelledby="application-heading" className="scroll-mt-28 rounded-2xl border border-[#d2dff6] bg-gradient-to-br from-white to-[#f1f5fc] p-5 shadow-sm sm:p-7">
         <h2 id="application-heading" className="text-3xl font-bold tracking-tight">Apply for a Position</h2>
         <div className={underlineClass} />
-        <form className="mt-5 grid gap-3.5" onSubmit={(event) => event.preventDefault()}>
-          <Field label="Full Name" required>
-            <input className={inputClass} name="fullName" autoComplete="name" placeholder="Enter your full name" required />
-          </Field>
-          <Field label="Email Address" required>
-            <input className={inputClass} type="email" name="email" autoComplete="email" placeholder="Enter your email address" required />
-          </Field>
-          <Field label="Phone Number" required>
-            <span className="flex gap-2">
-              <span className="grid shrink-0 place-items-center rounded-lg border border-[#c9d3e3] bg-white px-3 font-medium">+91</span>
-              <input className={inputClass} type="tel" name="phone" autoComplete="tel-national" placeholder="Enter your phone number" required />
-            </span>
-          </Field>
-          <Field label="Position Applying For" required>
-            <select ref={positionInput} className={inputClass} name="position" value={position} onChange={(event) => setPosition(event.target.value)} required>
-              <option value="">Select a position</option>
-              {positions.map(({ title }) => <option key={title}>{title}</option>)}
-            </select>
-          </Field>
-          <Field label="Experience">
-            <select className={inputClass} name="experience" defaultValue="">
-              <option value="">Select experience</option>
-              {["Fresher", "Less than 1 year", "1–2 years", "2–4 years", "4+ years"].map((option) => <option key={option}>{option}</option>)}
-            </select>
-          </Field>
-          <div>
-            <span className="text-sm font-semibold">Upload CV <span className="text-red-700">*</span></span>
-            <label
-              className="relative mt-1.5 grid cursor-pointer justify-items-center gap-2 rounded-xl border border-dashed border-[#91a9d1] bg-[#f2f6fe] px-4 py-5 text-center text-sm focus-within:outline-2 focus-within:outline-[#0648db]"
-              onDragOver={(event) => event.preventDefault()}
-              onDrop={(event) => {
-                event.preventDefault();
-                selectResume(event.dataTransfer.files[0]);
-              }}
-            >
-              <input
-                type="file"
-                aria-label="Choose CV"
-                accept=".pdf,.doc,.docx"
-                className="absolute inset-0 size-full cursor-pointer opacity-0"
-                onChange={(event) => {
-                  selectResume(event.target.files?.[0]);
-                  event.target.value = "";
+        <form className="mt-5" onSubmit={handleSubmit}>
+          <fieldset disabled={pending} className="grid min-w-0 gap-3.5">
+            <Field label="Full Name" required>
+              <input className={inputClass} name="fullName" autoComplete="name" placeholder="Enter your full name" maxLength={100} required />
+            </Field>
+            <Field label="Email Address" required>
+              <input className={inputClass} type="email" name="email" autoComplete="email" placeholder="Enter your email address" maxLength={254} required />
+            </Field>
+            <Field label="Phone Number" required>
+              <span className="flex gap-2">
+                <span className="grid shrink-0 place-items-center rounded-lg border border-[#c9d3e3] bg-white px-3 font-medium">+91</span>
+                <input className={inputClass} type="tel" name="phone" autoComplete="tel-national" placeholder="Enter your 10-digit phone number" maxLength={20} required />
+              </span>
+            </Field>
+            <Field label="Position Applying For" required>
+              <select ref={positionInput} className={inputClass} name="position" value={position} onChange={(event) => setPosition(event.target.value)} required>
+                <option value="">Select a position</option>
+                {positions.map(({ title }) => <option key={title}>{title}</option>)}
+              </select>
+            </Field>
+            <Field label="Experience">
+              <select className={inputClass} name="experience" defaultValue="">
+                <option value="">Select experience</option>
+                {experienceOptions.map((option) => <option key={option}>{option}</option>)}
+              </select>
+            </Field>
+            <div>
+              <span className="text-sm font-semibold">Upload CV <span className="text-red-700">*</span></span>
+              <label
+                className="relative mt-1.5 grid cursor-pointer justify-items-center gap-2 rounded-xl border border-dashed border-[#91a9d1] bg-[#f2f6fe] px-4 py-5 text-center text-sm focus-within:outline-2 focus-within:outline-[#0648db]"
+                onDragOver={(event) => event.preventDefault()}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  if (!pending) selectResume(event.dataTransfer.files[0]);
                 }}
-              />
-              <Icon path="M7 18H6a4 4 0 0 1-1-7.9 7 7 0 0 1 13.6 0A4 4 0 0 1 18 18h-1m-5 3V11m-4 4 4-4 4 4" className="size-9 text-[#0648db]" />
-              {resume ? <span className="max-w-full font-medium break-all" role="status">{resume.name}</span> : (
-                <span>Drag and drop your resume or <span className="font-semibold text-[#0648db] underline">browse files</span></span>
-              )}
-              <span className="text-xs text-[#43516c]">PDF, DOC or DOCX (max 5 MB)</span>
-            </label>
-            {resumeError && <p role="alert" className="mt-2 text-sm text-red-700">{resumeError}</p>}
-          </div>
-          <button type="submit" disabled className="mt-2 flex items-center justify-center gap-3 rounded-xl bg-[#0648db] px-4 py-3.5 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-70">
-            Submit Application <ArrowRightIcon className="size-5" />
-          </button>
-          <p className="text-center text-xs text-[#43516c]">Online applications are currently unavailable.</p>
+              >
+                <input
+                  type="file"
+                  aria-label="Choose CV"
+                  accept=".pdf,.doc,.docx"
+                  className="absolute inset-0 size-full cursor-pointer opacity-0"
+                  onChange={(event) => {
+                    selectResume(event.target.files?.[0]);
+                    event.target.value = "";
+                  }}
+                />
+                <Icon path="M7 18H6a4 4 0 0 1-1-7.9 7 7 0 0 1 13.6 0A4 4 0 0 1 18 18h-1m-5 3V11m-4 4 4-4 4 4" className="size-9 text-[#0648db]" />
+                {resume ? <span className="max-w-full font-medium break-all" role="status">{resume.name}</span> : (
+                  <span>Drag and drop your resume or <span className="font-semibold text-[#0648db] underline">browse files</span></span>
+                )}
+                <span className="text-xs text-[#43516c]">PDF, DOC or DOCX (max 5 MB)</span>
+              </label>
+              {resumeError && <p role="alert" className="mt-2 text-sm text-red-700">{resumeError}</p>}
+            </div>
+            <button type="submit" className="mt-2 flex items-center justify-center gap-3 rounded-xl bg-[#0648db] px-4 py-3.5 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-70">
+              {pending ? "Submitting…" : "Submit Application"} <ArrowRightIcon className="size-5" />
+            </button>
+          </fieldset>
+          {submitError && <p role="alert" className="mt-3 text-sm text-red-700">{submitError}</p>}
+          {submitted && <p role="status" className="mt-3 text-sm text-green-800">Thank you. Your application has been submitted.</p>}
         </form>
       </section>
     </div>
