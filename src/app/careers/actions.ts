@@ -53,7 +53,14 @@ export async function submitApplication(form: FormData) {
       attachment: { filename: `resume.${extension}`, content },
     });
     return { success: true };
-  } catch {
+  } catch (error) {
+    const smtpError = error as { code?: string; responseCode?: number; command?: string };
+    console.error("Careers email delivery failed", {
+      configured: Boolean(process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD),
+      code: smtpError?.code,
+      responseCode: smtpError?.responseCode,
+      command: smtpError?.command,
+    });
     return { error: "We couldn't send your application. Please try again later." };
   }
 }
